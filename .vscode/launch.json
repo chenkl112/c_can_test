@@ -1,0 +1,29 @@
+{
+    // 使用 IntelliSense 了解相关属性。 
+    // 悬停以查看现有属性的描述。
+    // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "stlinkgdbtarget",
+            "request": "launch",
+            "name": "STM32Cube: Launch ST-Link GDB Server",
+            "origin": "snippet",
+            "deviceName": "STM32F407IGH6", // 设备型号
+            "deviceCore": "Cortex-M4", // 设备核心
+            "gdb": "${env:LOCALAPPDATA}\\stm32cube\\bundles\\gnu-gdb-for-stm32\\14.3.1+st.2\\bin\\arm-none-eabi-gdb.exe",
+            "serverExe": "ST-LINK_gdbserver.exe",
+            "serverCwd": "${env:LOCALAPPDATA}\\stm32cube\\bundles\\stlink-gdbserver\\7.13.0+st.3\\bin",
+            "serverCubeProgPath": "${env:LOCALAPPDATA}\\stm32cube\\bundles\\programmer\\2.22.0+st.1\\bin",
+            "cwd": "${workspaceFolder}",
+            "program": "${workspaceFolder}\\build\\Debug\\test001.elf",
+            "runEntry": "main",
+            "imagesAndSymbols": [
+                {
+                    "imageFileName": "${workspaceFolder}\\build\\Debug\\test001.elf", // 可执行文件路径
+                    "symbolFileName": "${workspaceFolder}\\build\\Debug\\test001.elf"  // 符号文件路径
+                }
+            ]
+        }
+    ]
+}
