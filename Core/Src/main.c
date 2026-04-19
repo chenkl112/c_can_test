@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * @file           : main.c
@@ -58,6 +58,15 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
+
+/*
+ * 运行时诊断变量说明：
+ * 1) g_canTxOkCount: 仅表示报文成功加入发送邮箱，不代表对端 ACK。
+ * 2) g_canTxDoneCount: 发送完成回调计数，更接近“总线上成功发出”。
+ * 3) g_canTxAbortCount: 发送中止计数，常用于定位仲裁丢失/发送错误。
+ * 4) g_canLastError: HAL 错误位集合，可与 TEC/REC/LEC 联合判断总线状态。
+ * 5) g_canTec/g_canRec/g_canLec: 来自 ESR 的发送错误计数、接收错误计数和最后错误码。
+ */
 
 volatile uint8_t g_motorFeedbackId = 0xFFU;
 volatile uint32_t g_motorFeedbackCount = 0U;
@@ -132,6 +141,11 @@ static void CAN1_ConfigFilter(void)
   }
 }
 
+/*
+ * 按 QD4310 协议发送 3 字节命令帧：
+ * Byte0=命令字，Byte1/Byte2=16 位参数（低字节在前）。
+ * 报文 ID 规则：0x400 + 电机 ID。
+ */
 static HAL_StatusTypeDef CAN1_SendMotorCommand(uint8_t motorId, uint8_t cmd, int16_t value)
 {
   CAN_TxHeaderTypeDef txHeader = {0};
@@ -265,6 +279,11 @@ static uint32_t CAN1_GetNominalKbps(uint32_t prescaler)
   return 42000U / (14U * prescaler);
 }
 
+/*
+ * 依次尝试多组 prescaler 配置，寻找可用 CAN 配置。
+ * 每次重配后会执行电机启动序列并观察是否收到反馈。
+ * 若全部失败，回退到默认 prescaler=3，保证系统有稳定保底配置。
+ */
 static uint8_t CAN1_FindWorkingProfile(uint32_t probeTimeoutMs)
 {
   static const uint32_t prescalerList[] = {3U, 6U, 2U, 4U, 8U, 12U};
@@ -296,6 +315,11 @@ static uint8_t CAN1_FindWorkingProfile(uint32_t probeTimeoutMs)
   return 0U;
 }
 
+/*
+ * 接收回调：
+ * 1) 读取 FIFO0 报文并累计接收计数；
+ * 2) 仅当 ID 命中 0x500 + 固定电机 ID 时，更新目标电机在线状态。
+ */
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 {
   CAN_RxHeaderTypeDef rxHeader;
@@ -406,6 +430,13 @@ void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *hcan)
   * @brief  The application entry point.
   * @retval int
   */
+/*
+ * 主流程：
+ * 1) 初始化 GPIO/CAN 并尝试找到可用配置；
+ * 2) 周期下发控制命令；
+ * 3) 如果反馈超时，进入重连/重配流程；
+ * 4) 持续刷新错误快照用于在线诊断。
+ */
 int main(void)
 {
   uint32_t lastCommandTick = 0U;
@@ -461,6 +492,7 @@ int main(void)
     nowTick = HAL_GetTick();
     feedbackStale = (uint8_t)((nowTick - g_motorLastFeedbackTick) > MOTOR_RESCAN_PERIOD_MS);
 
+    /* 到达控制周期后下发命令：在线则维持转速，离线则发送扫描速度尝试唤醒。 */
     if ((nowTick - lastCommandTick) >= MOTOR_COMMAND_PERIOD_MS)
     {
       if ((g_motorFeedbackCount > 0U) && (feedbackStale == 0U))
@@ -479,6 +511,7 @@ int main(void)
       lastCommandTick = nowTick;
     }
 
+    /* 持续无反馈时，按重扫周期重新尝试 CAN 配置与启动序列。 */
     if ((feedbackStale != 0U) && ((nowTick - lastRescanTick) >= MOTOR_RESCAN_PERIOD_MS))
     {
       g_canRescanCount++;
@@ -572,3 +605,4 @@ void assert_failed(uint8_t *file, uint32_t line)
   /* USER CODE END 6 */
 }
 #endif /* USE_FULL_ASSERT */
+
